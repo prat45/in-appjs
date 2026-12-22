@@ -345,14 +345,12 @@
   // =====================================================
   // 6. PAINT EVERY COPY OF THE WIDGET
   // =====================================================
-  var widgetSeen = false;
   var needsPaint = function (root) { return root.getAttribute("data-rc-key") !== state.key; };
 
   var paintAll = function () {
     if (state.total === null) return;
     var t = findTiers(state.total);
     each(document.querySelectorAll(".rc-wrap"), function (root) {
-      widgetSeen = true;
       if (!needsPaint(root)) return;
       root.setAttribute("data-rc-key", state.key);
       paintCartLine(root);
@@ -376,30 +374,87 @@
   // =====================================================
   // 7. REACT TO CART CHANGES
   // =====================================================
-  var reloadWP = function () {
-    if (window.webengage && window.webengage.reload) window.webengage.reload();
+  var saved = [];
+
+  // Keep the CSS loaded even if the side cart removes the widget's <link>
+  var keepCss = function () {
+    var link = document.querySelector('link[href*="jit.css"]');
+    if (link && !document.head.querySelector('link[href*="jit.css"]')) {
+      document.head.appendChild(link.cloneNode(false));
+    }
   };
-  var timer, checkTimer;
-  var refreshWP = function () {
-    clearTimeout(timer);
-    clearTimeout(checkTimer);
-    timer = setTimeout(reloadWP, 500);
-    // If a slow side cart redraw removed the widget, put it back once
-    checkTimer = setTimeout(function () {
-      if (widgetSeen && !document.querySelector(".rc-wrap")) reloadWP();
-    }, 3000);
+
+  // Remember where the widget sits before the side cart redraws
+  var rememberWidget = function () {
+    keepCss();
+    var found = [];
+    each(document.querySelectorAll(".rc-wrap"), function (root) {
+      var levels = [], node = root;
+      while (node.parentElement && levels.length < 8) {
+        var parent = node.parentElement;
+        if (parent === document.body) break;
+        levels.push({
+          parent: parent,
+          next: node.nextElementSibling,
+          prev: node.previousElementSibling,
+          index: Array.prototype.indexOf.call(parent.children, node)
+        });
+        node = parent;
+      }
+      found.push({ root: root, levels: levels });
+    });
+    if (found.length) saved = found;
   };
+
+  // Put the widget back in the same place if the redraw removed it
+  var restoreWidget = function () {
+    saved.forEach(function (s) {
+      if (s.root.isConnected) return;
+      for (var i = 0; i < s.levels.length; i++) {
+        var l = s.levels[i];
+        if (!l.parent.isConnected) continue;
+        if (l.parent.querySelector(".rc-wrap")) return;   // already back
+
+        var before;
+        if (l.next && l.next.parentNode === l.parent) before = l.next;
+        else if (l.prev && l.prev.parentNode === l.parent) before = l.prev.nextSibling;
+        else before = l.parent.children[l.index] || null;
+
+        l.parent.insertBefore(s.root, before);
+        return;
+      }
+    });
+    paintAll();
+  };
+
+  var checks = [];
+  var keepWidget = function () {
+    checks.forEach(clearTimeout);
+    checks = [50, 300, 800, 1500, 3000].map(function (ms) {
+      return setTimeout(function () {
+        restoreWidget();
+        // Last resort: ask WebEngage to show it again
+        if (ms === 3000 && saved.length && !document.querySelector(".rc-wrap") &&
+            window.webengage && window.webengage.reload) {
+          window.webengage.reload();
+        }
+      }, ms);
+    });
+  };
+
   var onCartChange = function () {
     refreshTotal();   // update the bar and products right away
-    refreshWP();      // then reload WebEngage
+    keepWidget();     // make sure the widget stays on the page
   };
 
   if (window.fetch) {
     var origFetch = window.fetch;
     window.fetch = function (input) {
       var url = typeof input === "string" ? input : (input && (input.url || input.href)) || "";
+      var isCart = CART_RE.test(url);
+      if (isCart) rememberWidget();
       var p = origFetch.apply(this, arguments);
-      if (CART_RE.test(url)) {
+      if (isCart) {
         p.then(function (res) { if (res && res.ok) onCartChange(); })
          .catch(function () {});
       }
@@ -410,6 +465,7 @@
   var origOpen = XMLHttpRequest.prototype.open;
   XMLHttpRequest.prototype.open = function (method, url) {
     if (CART_RE.test(url)) {
+      rememberWidget();
       this.addEventListener("load", function () {
         if (this.status >= 200 && this.status < 300) onCartChange();
       });
@@ -438,12 +494,13 @@
     return ids.slice(0, 5);   // Shopify allows 5 per request
   };
 
-  // Tell the theme's side cart, the same way its own Add to cart button does
+  // Tell the theme's side cart to show the new product
   var updateSideCart = function (variantId, productId, response) {
     if (RELOAD_PAGE_AFTER_ADD || !document.querySelector("cart-items-component")) {
       window.location.reload();   // no side cart to redraw: refresh so the item shows
       return;
     }
+    rememberWidget();
     document.dispatchEvent(new CustomEvent("cart:update", {
       bubbles: true,
       detail: {
@@ -457,6 +514,7 @@
         }
       }
     }));
+    restoreWidget();
   };
 
   var addToCart = function (btn) {
@@ -533,13 +591,14 @@
   // =====================================================
   // FOR TESTING IN THE BROWSER CONSOLE
   // =====================================================
-  window.__weRewardBar = { version: 3, paintAll: paintAll, refreshTotal: refreshTotal };
+  window.__weRewardBar = { version: 4, paintAll: paintAll, refreshTotal: refreshTotal };
   window.weCartRefresh = onCartChange;
   window.weRewardDebug = function () {
     var next = findTiers(state.total || 0).next, count = { p1: 0, p2: 0, p3: 0, p4: 0 };
     savedItems.forEach(function (p) { count[p.band]++; });
     return {
-      version: 3,
+      version: 4,
+      widgetOnPage: document.querySelectorAll(".rc-wrap").length,
       cartTotal: state.total,
       pendingAmount: next ? next.amount - state.total : 0,
       productsReceived: count,

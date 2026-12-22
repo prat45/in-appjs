@@ -1,6 +1,3 @@
-
-
-<style>
 .rc-wrap{
     width:100%;
     max-width:100%;
@@ -11,7 +8,10 @@
 .rc-wrap *{ box-sizing:border-box; }
 
 /* ---- cart line ---- */
+/* width:0 + min-width:100% stops long text from stretching the side cart */
 .rc-cart{
+    width:0;
+    min-width:100%;
     margin:0 0 10px;
     font-size:13px;
     line-height:1.45;
@@ -138,7 +138,7 @@
     background:#EAF6EC;
     border:1px solid #CFE9D4;
 }
-.dot{
+.rc-wrap .dot{
     width:8px;
     height:8px;
     flex:0 0 auto;
@@ -157,7 +157,8 @@
 .reward-value .rp-current{ color:#0E1B62; font-weight:700; font-size:14px; }
 
 /* ================= CAROUSEL ================= */
-.rc-recs{ width:100%; min-width:0; margin-bottom:16px; }
+/* width:0 + min-width:100% keeps the cards inside the side cart so they can scroll */
+.rc-recs{ width:0; min-width:100%; margin-bottom:16px; }
 .rc-head{
     display:flex;
     align-items:center;
@@ -171,18 +172,16 @@
 .rc-sub{ font-size:12px; line-height:1.45; color:#4a4d63; }
 .rc-sub strong{ color:#0E1B62; font-weight:700; }
 
-/* arrows: only for mouse users, only when there is more to scroll */
+/* arrows: desktop and mobile, whenever there is more to scroll */
 .rc-arrows{ display:none; gap:6px; flex:0 0 auto; }
-@media (hover:hover){
-    .rc-recs.can-scroll .rc-arrows{ display:flex; }
-}
+.rc-recs.can-scroll .rc-arrows{ display:flex; }
 .rc-wrap .rc-arrow{
-    width:28px;
-    height:28px;
+    width:32px;
+    height:32px;
     min-width:0;
     min-height:0;
     margin:0;
-    padding:0 0 2px;
+    padding:0 0 3px;
     display:flex;
     align-items:center;
     justify-content:center;
@@ -190,16 +189,20 @@
     color:#0E1B62;
     border:1px solid #C9CDE3;
     border-radius:50%;
-    font-size:18px;
+    font-size:20px;
     line-height:1;
     cursor:pointer;
+    transition:border-color .2s, opacity .2s;
 }
 .rc-wrap .rc-arrow:hover{ border-color:#2438A8; }
+.rc-wrap .rc-arrow:disabled{ opacity:.35; border-color:#C9CDE3; cursor:default; }
 
 .rc-track{
     display:flex;
+    flex-wrap:nowrap;
     align-items:stretch;
     gap:12px;
+    width:100%;
     padding:8px 2px 14px;
     overflow-x:auto;
     overflow-y:hidden;
@@ -207,15 +210,20 @@
     scroll-padding-left:2px;
     overscroll-behavior-x:contain;
     -webkit-overflow-scrolling:touch;
+    touch-action:pan-x pan-y;
     scrollbar-width:none;
     -ms-overflow-style:none;
+    cursor:grab;
+    -webkit-user-select:none;
+    user-select:none;
 }
 .rc-track::-webkit-scrollbar{ display:none; }
+.rc-track.is-dragging{ cursor:grabbing; scroll-snap-type:none; }
 
 .rc-card{
     position:relative;
-    flex:0 0 168px;
-    width:168px;
+    flex:0 0 clamp(140px,46%,168px);
+    min-width:0;
     display:flex;
     flex-direction:column;
     padding:10px;
@@ -260,6 +268,7 @@
     height:100%;
     object-fit:contain;
     mix-blend-mode:multiply;
+    pointer-events:none;
 }
 .rc-brand{
     margin-top:9px;
@@ -300,6 +309,7 @@
 .rc-wrap .rc-add{
     width:100%;
     height:34px;
+    min-width:0;
     min-height:0;
     margin:auto 0 0;
     padding:0 6px;
@@ -327,6 +337,7 @@
     .reward-marker.is-next::after{ animation:none; }
 }
 
+/* ================= MOBILE ================= */
 @media (max-width:768px){
     .reward-progress{ padding:14px; border-radius:12px; margin-bottom:14px; }
     .rp-text{ margin-bottom:12px; }
@@ -338,7 +349,7 @@
     .reward-marker svg{ width:11px; height:11px; }
     .reward-marker.is-next::after{ inset:-4px; }
     .reward-footer{ padding:4px 10px 4px 8px; gap:6px; }
-    .dot{ width:6px; height:6px; box-shadow:0 0 0 2px rgba(0,128,1,.15); }
+    .rc-wrap .dot{ width:6px; height:6px; box-shadow:0 0 0 2px rgba(0,128,1,.15); }
     .rp-next{ font-size:9.5px; letter-spacing:.4px; }
     .reward-value{ font-size:10.5px; }
     .reward-value .rp-current{ font-size:12px; }
@@ -346,8 +357,7 @@
     .rc-cart{ font-size:12px; }
     .rc-title{ font-size:14px; }
     .rc-track{ gap:10px; }
-    .rc-card{ flex-basis:156px; width:156px; }
-    .rc-img{ height:116px; }
-    .rc-badge{ font-size:9px; letter-spacing:.3px; }
+    .rc-img{ height:112px; }
+    .rc-badge{ font-size:8.5px; letter-spacing:.2px; }
+    .rc-wrap .rc-add{ height:38px; }
 }
-</style>

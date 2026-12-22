@@ -56,6 +56,10 @@
     });
     return t;
   };
+  // The carousel that contains this element, if any
+  var trackOf = function (target) {
+    return target && target.closest ? target.closest(".rc-wrap .rc-track") : null;
+  };
 
   var GIFT_SVG =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
@@ -213,6 +217,7 @@
     var btn = el("button", "rc-add", "Add to cart");
     btn.type = "button";
     btn.setAttribute("data-id", p.id);
+    btn.setAttribute("data-pid", p.pid);
     btn.setAttribute("aria-label", "Add " + p.title + " to cart");
     card.appendChild(btn);
     return card;
@@ -239,61 +244,6 @@
     entries.forEach(function (e) { updateArrows(e.target); });
   }) : null;
 
-  var justDragged = false;
-
-  // Mouse drag. Touch screens use the browser's own swipe.
-  var setupTrack = function (track) {
-    if (track.__rcReady) return;
-    track.__rcReady = true;
-
-    var snapTimer;
-    track.addEventListener("scroll", function () { updateArrows(track); }, { passive: true });
-    track.addEventListener("dragstart", function (e) { e.preventDefault(); });
-    // Stops the side cart from blocking the swipe
-    ["touchstart", "touchmove"].forEach(function (evt) {
-      track.addEventListener(evt, function (e) { e.stopPropagation(); }, { passive: true });
-    });
-
-    track.addEventListener("pointerdown", function (e) {
-      if (e.pointerType !== "mouse" || e.button !== 0) return;
-      clearTimeout(snapTimer);
-      var startX = e.clientX, startLeft = track.scrollLeft, moved = false;
-
-      var onMove = function (ev) {
-        var dx = ev.clientX - startX;
-        if (!moved && Math.abs(dx) < 6) return;
-        moved = true;
-        track.classList.add("is-dragging");
-        track.scrollLeft = startLeft - dx;
-      };
-      var onEnd = function (ev) {
-        window.removeEventListener("pointermove", onMove);
-        window.removeEventListener("pointerup", onEnd);
-        window.removeEventListener("pointercancel", onEnd);
-        if (!moved) { track.classList.remove("is-dragging"); return; }
-
-        // Don't treat the end of a drag as a click
-        justDragged = true;
-        setTimeout(function () { justDragged = false; }, 50);
-
-        // Glide to the next card in the drag direction
-        var step = stepOf(track);
-        if (step) {
-          var pos = track.scrollLeft / step;
-          var idx = ev.clientX < startX ? Math.ceil(pos - 0.15) : Math.floor(pos + 0.15);
-          track.scrollTo({ left: idx * step, behavior: "smooth" });
-        }
-        snapTimer = setTimeout(function () { track.classList.remove("is-dragging"); }, 450);
-      };
-      window.addEventListener("pointermove", onMove);
-      window.addEventListener("pointerup", onEnd);
-      window.addEventListener("pointercancel", onEnd);
-    });
-
-    if (resizer) resizer.observe(track);
-    else window.addEventListener("resize", function () { updateArrows(track); });
-  };
-
   var paintRecs = function (root, total, next, unlocked) {
     var recs = root.querySelector(".rc-recs"), track = root.querySelector(".rc-track");
     if (!recs || !track) return;
@@ -311,20 +261,98 @@
     });
 
     recs.style.display = "";
-    setupTrack(track);
     track.scrollLeft = 0;
     updateArrows(track);
+    if (resizer) resizer.observe(track);
   };
 
   // =====================================================
-  // 5. PAINT EVERY COPY OF THE WIDGET
+  // 5. DRAG TO SLIDE
+  // Listens on the whole page, so it keeps working after a redraw
   // =====================================================
+  var drag = null, justDragged = false;
+
+  window.addEventListener("pointerdown", function (e) {
+    if (e.pointerType !== "mouse" || e.button !== 0) return;
+    var track = trackOf(e.target);
+    if (!track) return;
+    clearTimeout(track.__rcSnap);
+    drag = { track: track, x: e.clientX, left: track.scrollLeft, moved: false };
+  }, true);
+
+  var endDrag = function (e) {
+    if (!drag) return;
+    var d = drag, track = d.track;
+    drag = null;
+    if (!d.moved) return;
+
+    // Don't treat the end of a drag as a click
+    justDragged = true;
+    setTimeout(function () { justDragged = false; }, 50);
+
+    // Glide to the next card in the drag direction
+    var step = stepOf(track);
+    if (step) {
+      var pos = track.scrollLeft / step;
+      var idx = e.clientX < d.x ? Math.ceil(pos - 0.15) : Math.floor(pos + 0.15);
+      track.scrollTo({ left: idx * step, behavior: "smooth" });
+    }
+    track.__rcSnap = setTimeout(function () {
+      track.classList.remove("is-dragging");
+      track.style.scrollSnapType = "";
+      track.style.scrollBehavior = "";
+    }, 500);
+  };
+
+  window.addEventListener("pointermove", function (e) {
+    if (!drag || e.pointerType !== "mouse") return;
+    if (e.buttons === 0) { endDrag(e); return; }   // button was released outside the window
+    var dx = e.clientX - drag.x;
+    if (!drag.moved) {
+      if (Math.abs(dx) < 6) return;
+      drag.moved = true;
+      drag.track.classList.add("is-dragging");
+      drag.track.style.scrollSnapType = "none";
+      drag.track.style.scrollBehavior = "auto";
+    }
+    drag.track.scrollLeft = drag.left - dx;
+  }, true);
+
+  window.addEventListener("pointerup", endDrag, true);
+  window.addEventListener("pointercancel", endDrag, true);
+
+  // Stops the browser from dragging the product image instead
+  window.addEventListener("dragstart", function (e) {
+    if (trackOf(e.target)) e.preventDefault();
+  }, true);
+
+  // Phones use the normal swipe. This stops the side cart from blocking it.
+  ["touchstart", "touchmove"].forEach(function (evt) {
+    window.addEventListener(evt, function (e) {
+      if (trackOf(e.target)) e.stopPropagation();
+    }, { capture: true, passive: true });
+  });
+
+  // Keep the arrows up to date
+  window.addEventListener("scroll", function (e) {
+    var t = e.target;
+    if (t && t.classList && t.classList.contains("rc-track")) updateArrows(t);
+  }, { capture: true, passive: true });
+  window.addEventListener("resize", function () {
+    each(document.querySelectorAll(".rc-wrap .rc-track"), updateArrows);
+  });
+
+  // =====================================================
+  // 6. PAINT EVERY COPY OF THE WIDGET
+  // =====================================================
+  var widgetSeen = false;
   var needsPaint = function (root) { return root.getAttribute("data-rc-key") !== state.key; };
 
   var paintAll = function () {
     if (state.total === null) return;
     var t = findTiers(state.total);
     each(document.querySelectorAll(".rc-wrap"), function (root) {
+      widgetSeen = true;
       if (!needsPaint(root)) return;
       root.setAttribute("data-rc-key", state.key);
       paintCartLine(root);
@@ -346,14 +374,20 @@
   }).observe(document.documentElement, { childList: true, subtree: true });
 
   // =====================================================
-  // 6. REACT TO CART CHANGES
+  // 7. REACT TO CART CHANGES
   // =====================================================
-  var timer;
+  var reloadWP = function () {
+    if (window.webengage && window.webengage.reload) window.webengage.reload();
+  };
+  var timer, checkTimer;
   var refreshWP = function () {
     clearTimeout(timer);
-    timer = setTimeout(function () {
-      if (window.webengage && window.webengage.reload) window.webengage.reload();
-    }, 500);
+    clearTimeout(checkTimer);
+    timer = setTimeout(reloadWP, 500);
+    // If a slow side cart redraw removed the widget, put it back once
+    checkTimer = setTimeout(function () {
+      if (widgetSeen && !document.querySelector(".rc-wrap")) reloadWP();
+    }, 3000);
   };
   var onCartChange = function () {
     refreshTotal();   // update the bar and products right away
@@ -392,42 +426,72 @@
   });
 
   // =====================================================
-  // 7. ADD TO CART + ARROWS
+  // 8. ADD TO CART
   // =====================================================
-  // Ask the theme to redraw its side cart
-  var syncSideCart = function () {
-    if (RELOAD_PAGE_AFTER_ADD) { window.location.reload(); return; }
+  // The theme's cart sections that need redrawing
+  var cartSectionIds = function () {
+    var ids = [];
+    each(document.querySelectorAll("cart-items-component"), function (node) {
+      var id = node.getAttribute("data-section-id");
+      if (id && ids.indexOf(id) === -1) ids.push(id);
+    });
+    return ids.slice(0, 5);   // Shopify allows 5 per request
+  };
 
-    var drawer = document.querySelector("cart-drawer");
-    if (drawer && drawer.renderContents && drawer.getSectionsToRender) {   // Dawn-based themes
-      var ids = drawer.getSectionsToRender().map(function (s) { return s.id; });
-      fetch(window.location.pathname + "?sections=" + ids.join(","))
-        .then(function (r) { return r.json(); })
-        .then(function (sections) {
-          drawer.renderContents({ sections: sections });
-          refreshWP();   // put the widget back if the redraw removed it
-        })
-        .catch(function () {});
+  // Tell the theme's side cart, the same way its own Add to cart button does
+  var updateSideCart = function (variantId, productId, response) {
+    if (RELOAD_PAGE_AFTER_ADD || !document.querySelector("cart-items-component")) {
+      window.location.reload();   // no side cart to redraw: refresh so the item shows
       return;
     }
-    document.documentElement.dispatchEvent(new CustomEvent("cart:refresh", { bubbles: true }));
+    document.dispatchEvent(new CustomEvent("cart:update", {
+      bubbles: true,
+      detail: {
+        resource: {},
+        sourceId: String(variantId),
+        data: {
+          source: "product-form-component",
+          itemCount: 1,
+          productId: String(productId || ""),
+          sections: response.sections || {}
+        }
+      }
+    }));
   };
 
   var addToCart = function (btn) {
+    var variantId = btn.getAttribute("data-id");
+    var productId = btn.getAttribute("data-pid");
     btn.disabled = true;
     btn.textContent = "Adding...";
+
+    // Same fields as the website's /cart/add form
+    var form = new FormData();
+    form.append("form_type", "product");
+    form.append("utf8", "✓");
+    form.append("id", variantId);
+    form.append("quantity", "1");
+    var ids = cartSectionIds();
+    if (ids.length) {
+      form.append("sections", ids.join(","));
+      form.append("sections_url", window.location.pathname);
+    }
+
     fetch(ROOT + "cart/add.js", {
       method: "POST",
       credentials: "same-origin",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ items: [{ id: btn.getAttribute("data-id"), quantity: 1 }] })
+      headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
+      body: form
     })
       .then(function (r) {
-        if (!r.ok) {
-          return r.text().then(function (t) { throw new Error(r.status + " " + t); });
-        }
+        return r.json().then(function (data) {
+          if (!r.ok) throw new Error(r.status + " " + (data.description || data.message || ""));
+          return data;
+        });
+      })
+      .then(function (data) {
         btn.textContent = "Added";
-        syncSideCart();
+        updateSideCart(variantId, productId, data);
       })
       .catch(function (err) {
         console.warn("[Reward carousel] Add to cart failed:", err);
@@ -439,10 +503,13 @@
       });
   };
 
+  // =====================================================
+  // 9. CLICKS (Add to cart + arrows)
   // "true" = runs first, even if the side cart blocks clicks
+  // =====================================================
   document.addEventListener("click", function (e) {
     if (!e.target.closest) return;
-    if (justDragged && e.target.closest(".rc-wrap .rc-track")) {
+    if (justDragged && trackOf(e.target)) {
       e.preventDefault();
       e.stopPropagation();
       return;
@@ -466,15 +533,17 @@
   // =====================================================
   // FOR TESTING IN THE BROWSER CONSOLE
   // =====================================================
-  window.__weRewardBar = { paintAll: paintAll, refreshTotal: refreshTotal };
+  window.__weRewardBar = { version: 3, paintAll: paintAll, refreshTotal: refreshTotal };
   window.weCartRefresh = onCartChange;
   window.weRewardDebug = function () {
     var next = findTiers(state.total || 0).next, count = { p1: 0, p2: 0, p3: 0, p4: 0 };
     savedItems.forEach(function (p) { count[p.band]++; });
     return {
+      version: 3,
       cartTotal: state.total,
       pendingAmount: next ? next.amount - state.total : 0,
-      productsReceived: count
+      productsReceived: count,
+      sideCartSections: cartSectionIds()
     };
   };
 

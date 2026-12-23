@@ -15,19 +15,27 @@
   var RELOAD_PAGE_AFTER_ADD = false; // true = refresh the page after adding
 
   // Which products to show, based on the cart total only
-  // Infinity = no limit. Use a number (e.g. 5) to add a limit later.
   var STRATEGIES = [
     { // Cart under ₹10,000
       name: "under 10K",
       below: 10000,
-      show: [{ band: "premium", count: Infinity }, { band: "affordable", count: Infinity }]
+      show: [
+        { band: "premium",    min: 5000, max: 10000, count: 5 },
+        { band: "affordable", min: 1000, max: 2500,  count: 5 }
+      ]
     },
     { // Cart ₹10,000 and above
       name: "10K and above",
       below: Infinity,
-      show: [{ band: "high", count: Infinity }]
+      show: [
+        { band: "high", min: 2000, max: 10000, count: 5 }
+      ]
     }
   ];
+
+  // Fewer products than this? Fill up with the other recommended products.
+  // 0 = never go outside the price ranges above.
+  var FILL_TO = 5;
 
   // Used by the progress bar only
   var MILESTONES = [
@@ -53,6 +61,9 @@
   var toPrice = function (text) {
     var m = String(text || "").match(/\d[\d,]*(\.\d+)?/);
     return m ? parseFloat(m[0].replace(/,/g, "")) : 0;
+  };
+  var cleanTitle = function (text) {
+    return String(text || "").toLowerCase().replace(/\s+/g, " ").trim();
   };
   var el = function (tag, cls, text) {
     var node = document.createElement(tag);
@@ -100,7 +111,7 @@
   };
 
   // =====================================================
-  // 2. RECOMMENDATIONS (depend on the cart total only)
+  // 2. RECOMMENDATIONS (depend on the cart only)
   // =====================================================
   var savedItems = [];
   var readItems = function (root) {
@@ -123,20 +134,40 @@
     return STRATEGIES.filter(function (s) { return total < s.below; })[0];
   };
 
-  var pickProducts = function (all, total) {
-    // Only skips the exact same item if it is listed twice
-    var seen = {}, list = [];
-    strategyFor(total).show.forEach(function (rule) {
-      var added = 0;
-      all.forEach(function (p) {
-        if (p.band !== rule.band || added >= rule.count || seen[p.id]) return;
-        seen[p.id] = true;
-        list.push(p);
-        added++;
-      });
+  // Is this product already in the cart? Checks variant ID, product ID and name
+  var isInCart = function (p) {
+    return state.items.some(function (i) {
+      var variantId = String(i.variant_id), productId = String(i.product_id);
+      return p.id === variantId || p.id === productId || p.pid === productId ||
+        (p.title && cleanTitle(p.title) === cleanTitle(i.product_title));
     });
-    // Highest price first
-    return list.sort(function (a, b) { return b.price - a.price; });
+  };
+
+  var byPriceHighToLow = function (a, b) { return b.price - a.price; };
+
+  var pickProducts = function (all, total) {
+    // Everything WebEngage sent, without repeats or products in the cart
+    var seen = {};
+    var pool = all.filter(function (p) {
+      if (seen[p.id] || isInCart(p)) return false;
+      seen[p.id] = true;
+      return true;
+    }).sort(byPriceHighToLow);
+
+    var list = [];
+    strategyFor(total).show.forEach(function (rule) {
+      pool.filter(function (p) {
+        if (list.indexOf(p) !== -1) return false;
+        return p.price > 0 ? p.price >= rule.min && p.price <= rule.max : p.band === rule.band;
+      }).slice(0, rule.count).forEach(function (p) { list.push(p); });
+    });
+
+    // Too few in the price range? Fill up with the other products
+    pool.forEach(function (p) {
+      if (list.length < FILL_TO && list.indexOf(p) === -1) list.push(p);
+    });
+
+    return list.sort(byPriceHighToLow);
   };
 
   var buildCard = function (p) {
@@ -621,17 +652,20 @@
   // =====================================================
   // FOR TESTING IN THE BROWSER CONSOLE
   // =====================================================
-  window.__weRewardBar = { version: 8, paintAll: paintAll, refreshTotal: refreshTotal };
+  window.__weRewardBar = { version: 9, paintAll: paintAll, refreshTotal: refreshTotal };
   window.weCartRefresh = onCartChange;
   window.weRewardDebug = function () {
     var received = { premium: 0, affordable: 0, high: 0 };
     savedItems.forEach(function (p) { received[p.band]++; });
+    console.table(savedItems.map(function (p) {
+      return { range: p.band, price: p.price, title: p.title, id: p.id, inCart: isInCart(p) };
+    }));
     var text = function (sel) {
       var n = document.querySelector(".rc-wrap " + sel);
       return n ? n.textContent.trim() : null;
     };
     return {
-      version: 8,
+      version: 9,
       widgetOnPage: document.querySelectorAll(".rc-wrap").length,
       cartTotal: state.total,
       strategy: state.total === null ? null : strategyFor(state.total).name,

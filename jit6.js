@@ -19,7 +19,7 @@
     { // Cart under ₹10,000
       name: "under 10K",
       below: 10000,
-      show: [{ band: "premium", count: 2 }, { band: "affordable", count: 3 }]
+      show: [{ band: "premium", count: 5 }, { band: "affordable", count: 5 }]
     },
     { // Cart ₹10,000 and above
       name: "10K and above",

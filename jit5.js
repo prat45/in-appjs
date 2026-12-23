@@ -10,7 +10,7 @@
   // =====================================================
   // SETTINGS
   // =====================================================
-  var SHOW_PROGRESS_BAR = false;     // true = show the progress bar again
+  var SHOW_PROGRESS_BAR = false;     // false = hidden, but still updates. true = visible
   var SHOW_CART_LINE = false;        // true = show "Cart: ₹47,800 · Product name"
   var RELOAD_PAGE_AFTER_ADD = false; // true = refresh the page after adding
 
@@ -304,7 +304,9 @@
   });
 
   // =====================================================
-  // 5. PROGRESS BAR (hidden while SHOW_PROGRESS_BAR is false)
+  // 5. PROGRESS BAR
+  // Always updates with the cart. SHOW_PROGRESS_BAR only controls
+  // whether shoppers can see it.
   // =====================================================
   var MAX = MILESTONES[MILESTONES.length - 1].amount;
   var emojiHTML = function (code) { return '<span class="rp-emoji">&#' + code + ";</span>"; };
@@ -320,8 +322,7 @@
   var paintBar = function (root, total) {
     var bar = root.querySelector(".reward-progress");
     if (!bar) return;
-    bar.style.display = SHOW_PROGRESS_BAR ? "" : "none";
-    if (!SHOW_PROGRESS_BAR) return;
+    bar.style.display = SHOW_PROGRESS_BAR ? "" : "none";   // hidden, but still updates below
 
     var next = null, unlocked = null;
     MILESTONES.forEach(function (m) {
@@ -390,9 +391,11 @@
     each(document.querySelectorAll(".rc-wrap"), function (root) {
       if (!needsPaint(root)) return;
       root.setAttribute("data-rc-key", state.key);
-      paintRecs(root, state.total);     // recommendations first: they don't need the bar
-      paintCartLine(root);
-      paintBar(root, state.total);
+      // Each part runs on its own: a problem in one doesn't stop the others
+      [paintRecs, paintCartLine, paintBar].forEach(function (paint) {
+        try { paint(root, state.total); }
+        catch (err) { console.warn("[Recommendations] Update failed:", err); }
+      });
     });
   };
 
@@ -465,7 +468,7 @@
   };
   var timers = [];
   var onCartChange = function () {
-    refreshTotal();   // update the products right away
+    refreshTotal();   // update the products and the progress bar right away
     timers.forEach(clearTimeout);
     timers = [
       setTimeout(restoreWidget, 50),
@@ -614,18 +617,27 @@
   // =====================================================
   // FOR TESTING IN THE BROWSER CONSOLE
   // =====================================================
-  window.__weRewardBar = { version: 6, paintAll: paintAll, refreshTotal: refreshTotal };
+  window.__weRewardBar = { version: 7, paintAll: paintAll, refreshTotal: refreshTotal };
   window.weCartRefresh = onCartChange;
   window.weRewardDebug = function () {
     var received = { premium: 0, affordable: 0, high: 0 };
     savedItems.forEach(function (p) { received[p.band]++; });
+    var text = function (sel) {
+      var n = document.querySelector(".rc-wrap " + sel);
+      return n ? n.textContent.trim() : null;
+    };
     return {
-      version: 6,
+      version: 7,
       widgetOnPage: document.querySelectorAll(".rc-wrap").length,
       cartTotal: state.total,
       strategy: state.total === null ? null : strategyFor(state.total).name,
       productsReceived: received,
       productsShown: document.querySelectorAll(".rc-wrap .rc-card").length,
+      progressBar: {
+        visible: SHOW_PROGRESS_BAR,
+        current: text(".rp-current"),
+        next: text(".rp-next")
+      },
       sideCartSections: cartSectionIds()
     };
   };

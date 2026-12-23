@@ -15,16 +15,18 @@
   var RELOAD_PAGE_AFTER_ADD = false; // true = refresh the page after adding
 
   // Which products to show, based on the cart total only
+   // Which products to show, based on the cart total only
+  // Infinity = no limit. Use a number (e.g. 5) to add a limit later.
   var STRATEGIES = [
     { // Cart under ₹10,000
       name: "under 10K",
       below: 10000,
-      show: [{ band: "premium", count: 5 }, { band: "affordable", count: 5 }]
+      show: [{ band: "premium", count: Infinity }, { band: "affordable", count: Infinity }]
     },
     { // Cart ₹10,000 and above
       name: "10K and above",
       below: Infinity,
-      show: [{ band: "high", count: 5 }]
+      show: [{ band: "high", count: Infinity }]
     }
   ];
 
@@ -138,7 +140,7 @@
         added++;
       });
     });
-    return list;
+    return list.sort(function (a, b) { return b.price - a.price; });
   };
 
   var buildCard = function (p) {

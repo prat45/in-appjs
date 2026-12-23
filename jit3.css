@@ -1,14 +1,15 @@
+.rc-root,
 .rc-wrap{
+    display:block;
     width:100%;
     max-width:100%;
     min-width:0;
-    font-family:Montserrat,sans-serif;
     box-sizing:border-box;
 }
+.rc-wrap{ font-family:Montserrat,sans-serif; }
 .rc-wrap *{ box-sizing:border-box; }
 
 /* ---- cart line ---- */
-/* width:0 + min-width:100% stops long text from stretching the side cart */
 .rc-cart{
     width:0;
     min-width:100%;
@@ -22,7 +23,150 @@
 }
 .rc-cart strong{ color:#0E1B62; font-weight:700; }
 
-/* ================= PROGRESS BAR ================= */
+/* ================= RECOMMENDATIONS ================= */
+/* fills the side cart, but the cards can't stretch it, so they scroll */
+.rc-recs{ width:240px; min-width:100%; max-width:100%; margin-bottom:16px; }
+.rc-head{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+    padding:0 2px;
+    margin-bottom:6px;
+}
+.rc-head-text{ min-width:0; }
+.rc-title{ font-size:15px; line-height:1.4; font-weight:600; color:#0E1B62; }
+.rc-sub{ font-size:12px; line-height:1.45; color:#4a4d63; }
+.rc-sub strong{ color:#0E1B62; font-weight:700; }
+
+/* arrows: always shown when there are 2 or more products */
+.rc-wrap .rc-arrows{ display:flex; gap:6px; flex:0 0 auto; }
+.rc-wrap .rc-recs.is-single .rc-arrows{ display:none; }
+.rc-wrap .rc-arrow{
+    width:32px;
+    height:32px;
+    min-width:0;
+    min-height:0;
+    margin:0;
+    padding:0 0 3px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background:#fff;
+    color:#0E1B62;
+    border:1px solid #C9CDE3;
+    border-radius:50%;
+    font-size:20px;
+    line-height:1;
+    cursor:pointer;
+    transition:border-color .2s, opacity .2s;
+}
+.rc-wrap .rc-arrow:hover{ border-color:#2438A8; }
+.rc-wrap .rc-arrow.is-off{ opacity:.35; cursor:default; }
+
+.rc-wrap .rc-track{
+    display:flex;
+    flex-wrap:nowrap;
+    align-items:stretch;
+    gap:12px;
+    width:100%;
+    padding:8px 2px 14px;
+    overflow-x:auto;
+    overflow-y:hidden;
+    scroll-snap-type:x proximity;
+    scroll-padding-left:2px;
+    overscroll-behavior-x:contain;
+    -webkit-overflow-scrolling:touch;
+    touch-action:pan-x pan-y;
+    scrollbar-width:none;
+    -ms-overflow-style:none;
+    cursor:grab;
+    -webkit-user-select:none;
+    user-select:none;
+}
+.rc-wrap .rc-track::-webkit-scrollbar{ display:none; }
+.rc-wrap .rc-track.is-dragging{ cursor:grabbing; scroll-snap-type:none; }
+
+.rc-wrap .rc-card{
+    position:relative;
+    flex:0 0 clamp(140px,46%,168px);
+    min-width:0;
+    display:flex;
+    flex-direction:column;
+    padding:10px;
+    background:#fff;
+    border:1px solid #ECEEF6;
+    border-radius:14px;
+    box-shadow:0 3px 10px rgba(14,27,98,.05);
+    scroll-snap-align:start;
+}
+.rc-img{
+    height:128px;
+    padding:8px;
+    background:#F2F2F2;
+    border-radius:8px;
+}
+.rc-img img{
+    display:block;
+    width:100%;
+    height:100%;
+    object-fit:contain;
+    mix-blend-mode:multiply;
+    pointer-events:none;
+}
+.rc-brand{
+    margin-top:9px;
+    min-height:14px;
+    font-size:10px;
+    line-height:14px;
+    font-weight:700;
+    letter-spacing:1px;
+    text-transform:uppercase;
+    color:#0E1B62;
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+}
+.rc-name{
+    margin-top:3px;
+    height:32px;
+    font-size:12px;
+    line-height:16px;
+    color:#1c1c1c;
+    display:-webkit-box;
+    -webkit-line-clamp:2;
+    -webkit-box-orient:vertical;
+    overflow:hidden;
+}
+.rc-price{ margin:8px 0 12px; line-height:18px; white-space:nowrap; }
+.rc-price b{ font-size:14px; font-weight:700; color:#0E1B62; }
+.rc-price s{ margin-left:4px; font-size:11px; color:#9599b3; }
+.rc-wrap .rc-add{
+    width:100%;
+    height:34px;
+    min-width:0;
+    min-height:0;
+    margin:auto 0 0;
+    padding:0 6px;
+    background:#0E1B62;
+    color:#fff;
+    border:0;
+    border-radius:30px;
+    font-family:inherit;
+    font-size:11px;
+    line-height:1;
+    font-weight:700;
+    letter-spacing:.7px;
+    text-transform:uppercase;
+    white-space:nowrap;
+    cursor:pointer;
+    transition:background .2s;
+}
+.rc-wrap .rc-add:hover{ background:#2438A8; }
+.rc-wrap .rc-add:disabled{ opacity:.75; cursor:default; }
+.rc-wrap button:focus-visible{ outline:2px solid #2438A8; outline-offset:2px; }
+
+/* ================= PROGRESS BAR (hidden for now) ================= */
 .rp-emoji{
     font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;
     font-style:normal;
@@ -59,7 +203,8 @@
     overflow:hidden;
     box-shadow:inset 0 1px 3px rgba(14,27,98,.08);
 }
-.progress-fill{
+.rc-wrap .progress-fill{
+    display:block;
     width:0%;
     height:100%;
     background:linear-gradient(90deg,#0E1B62 0%,#2438A8 60%,#3A50D9 100%);
@@ -156,189 +301,20 @@
 .reward-value{ color:#9599b3; font-weight:600; font-size:12px; white-space:nowrap; }
 .reward-value .rp-current{ color:#0E1B62; font-weight:700; font-size:14px; }
 
-/* ================= CAROUSEL ================= */
-/* width:0 + min-width:100% keeps the cards inside the side cart so they can scroll */
-.rc-recs{ width:0; min-width:100%; margin-bottom:16px; }
-.rc-head{
-    display:flex;
-    align-items:center;
-    justify-content:space-between;
-    gap:12px;
-    padding:0 2px;
-    margin-bottom:6px;
-}
-.rc-head-text{ min-width:0; }
-.rc-title{ font-size:15px; line-height:1.4; font-weight:600; color:#0E1B62; }
-.rc-sub{ font-size:12px; line-height:1.45; color:#4a4d63; }
-.rc-sub strong{ color:#0E1B62; font-weight:700; }
-
-/* arrows: desktop and mobile, whenever there is more to scroll */
-.rc-arrows{ display:none; gap:6px; flex:0 0 auto; }
-.rc-recs.can-scroll .rc-arrows{ display:flex; }
-.rc-wrap .rc-arrow{
-    width:32px;
-    height:32px;
-    min-width:0;
-    min-height:0;
-    margin:0;
-    padding:0 0 3px;
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    background:#fff;
-    color:#0E1B62;
-    border:1px solid #C9CDE3;
-    border-radius:50%;
-    font-size:20px;
-    line-height:1;
-    cursor:pointer;
-    transition:border-color .2s, opacity .2s;
-}
-.rc-wrap .rc-arrow:hover{ border-color:#2438A8; }
-.rc-wrap .rc-arrow:disabled{ opacity:.35; border-color:#C9CDE3; cursor:default; }
-
-.rc-track{
-    display:flex;
-    flex-wrap:nowrap;
-    align-items:stretch;
-    gap:12px;
-    width:100%;
-    padding:8px 2px 14px;
-    overflow-x:auto;
-    overflow-y:hidden;
-    scroll-snap-type:x proximity;
-    scroll-padding-left:2px;
-    overscroll-behavior-x:contain;
-    -webkit-overflow-scrolling:touch;
-    touch-action:pan-x pan-y;
-    scrollbar-width:none;
-    -ms-overflow-style:none;
-    cursor:grab;
-    -webkit-user-select:none;
-    user-select:none;
-}
-.rc-track::-webkit-scrollbar{ display:none; }
-.rc-track.is-dragging{ cursor:grabbing; scroll-snap-type:none; }
-
-.rc-card{
-    position:relative;
-    flex:0 0 clamp(140px,46%,168px);
-    min-width:0;
-    display:flex;
-    flex-direction:column;
-    padding:10px;
-    background:#fff;
-    border:1px solid #ECEEF6;
-    border-radius:14px;
-    box-shadow:0 3px 10px rgba(14,27,98,.05);
-    scroll-snap-align:start;
-}
-.rc-card.is-best{
-    border-color:#2438A8;
-    box-shadow:0 4px 12px rgba(14,27,98,.14);
-}
-.rc-badge{
-    position:absolute;
-    z-index:1;
-    top:8px;
-    left:8px;
-    right:8px;
-    height:21px;
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    background:linear-gradient(135deg,#0E1B62 0%,#2438A8 100%);
-    border:1px solid #C9A24D;
-    border-radius:30px;
-    color:#F3D58A;
-    font-size:9.5px;
-    font-weight:700;
-    letter-spacing:.5px;
-    white-space:nowrap;
-}
-.rc-img{
-    height:128px;
-    padding:8px;
-    background:#F2F2F2;
-    border-radius:8px;
-}
-.rc-img img{
-    display:block;
-    width:100%;
-    height:100%;
-    object-fit:contain;
-    mix-blend-mode:multiply;
-    pointer-events:none;
-}
-.rc-brand{
-    margin-top:9px;
-    min-height:14px;
-    font-size:10px;
-    line-height:14px;
-    font-weight:700;
-    letter-spacing:1px;
-    text-transform:uppercase;
-    color:#0E1B62;
-    white-space:nowrap;
-    overflow:hidden;
-    text-overflow:ellipsis;
-}
-.rc-name{
-    margin-top:3px;
-    height:32px;
-    font-size:12px;
-    line-height:16px;
-    color:#1c1c1c;
-    display:-webkit-box;
-    -webkit-line-clamp:2;
-    -webkit-box-orient:vertical;
-    overflow:hidden;
-}
-.rc-price{ margin:8px 0 0; line-height:18px; white-space:nowrap; }
-.rc-price b{ font-size:14px; font-weight:700; color:#0E1B62; }
-.rc-price s{ margin-left:4px; font-size:11px; color:#9599b3; }
-.rc-eff{
-    min-height:16px;
-    margin-bottom:9px;
-    font-size:10.5px;
-    line-height:16px;
-    font-weight:700;
-    color:#0A7A0C;
-    white-space:nowrap;
-}
-.rc-wrap .rc-add{
-    width:100%;
-    height:34px;
-    min-width:0;
-    min-height:0;
-    margin:auto 0 0;
-    padding:0 6px;
-    background:#0E1B62;
-    color:#fff;
-    border:0;
-    border-radius:30px;
-    font-family:inherit;
-    font-size:11px;
-    line-height:1;
-    font-weight:700;
-    letter-spacing:.7px;
-    text-transform:uppercase;
-    white-space:nowrap;
-    cursor:pointer;
-    transition:background .2s;
-}
-.rc-wrap .rc-add:hover{ background:#2438A8; }
-.rc-wrap .rc-add:disabled{ opacity:.75; cursor:default; }
-.rc-wrap button:focus-visible{ outline:2px solid #2438A8; outline-offset:2px; }
-
 @media (prefers-reduced-motion:reduce){
-    .progress-fill{ transition:none; }
+    .rc-wrap .progress-fill{ transition:none; }
     .progress-fill::after,
     .reward-marker.is-next::after{ animation:none; }
 }
 
 /* ================= MOBILE ================= */
 @media (max-width:768px){
+    .rc-cart{ font-size:12px; }
+    .rc-title{ font-size:14px; }
+    .rc-wrap .rc-track{ gap:10px; }
+    .rc-img{ height:112px; }
+    .rc-wrap .rc-add{ height:38px; }
+
     .reward-progress{ padding:14px; border-radius:12px; margin-bottom:14px; }
     .rp-text{ margin-bottom:12px; }
     .rp-title{ font-size:13px; }
@@ -353,11 +329,4 @@
     .rp-next{ font-size:9.5px; letter-spacing:.4px; }
     .reward-value{ font-size:10.5px; }
     .reward-value .rp-current{ font-size:12px; }
-
-    .rc-cart{ font-size:12px; }
-    .rc-title{ font-size:14px; }
-    .rc-track{ gap:10px; }
-    .rc-img{ height:112px; }
-    .rc-badge{ font-size:8.5px; letter-spacing:.2px; }
-    .rc-wrap .rc-add{ height:38px; }
 }

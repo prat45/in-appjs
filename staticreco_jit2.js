@@ -14,29 +14,6 @@
   var SHOW_CART_LINE = false;        // true = show "Cart: ₹47,800 · Product name"
   var RELOAD_PAGE_AFTER_ADD = false; // true = refresh the page after adding
 
-  // Which products to show, based on the cart total only
-  var STRATEGIES = [
-    { // Cart under ₹10,000
-      name: "under 10K",
-      below: 10000,
-      show: [
-        { band: "premium",    min: 5000, max: 10000, count: 5 },
-        { band: "affordable", min: 1000, max: 2500,  count: 5 }
-      ]
-    },
-    { // Cart ₹10,000 and above
-      name: "10K and above",
-      below: Infinity,
-      show: [
-        { band: "high", min: 2000, max: 10000, count: 5 }
-      ]
-    }
-  ];
-
-  // Fewer products than this? Fill up with the other recommended products.
-  // 0 = never go outside the price ranges above.
-  var FILL_TO = 5;
-
   // Used by the progress bar only
   var MILESTONES = [
     { amount: 15000,  reward: "FREE GIFT",       emoji: 127873 },
@@ -57,14 +34,6 @@
 
   var each = function (list, fn) { Array.prototype.forEach.call(list, fn); };
   var num = function (n) { return Math.round(n).toLocaleString("en-IN"); };
-  // "₹2,498.00" or "Rs. 2,498" -> 2498
-  var toPrice = function (text) {
-    var m = String(text || "").match(/\d[\d,]*(\.\d+)?/);
-    return m ? parseFloat(m[0].replace(/,/g, "")) : 0;
-  };
-  var cleanTitle = function (text) {
-    return String(text || "").toLowerCase().replace(/\s+/g, " ").trim();
-  };
   var el = function (tag, cls, text) {
     var node = document.createElement(tag);
     if (cls) node.className = cls;
@@ -111,63 +80,67 @@
   };
 
   // =====================================================
-  // 2. RECOMMENDATIONS (depend on the cart only)
+  // 2. RECOMMENDATIONS
+  // Same products and same order as the .rc-item lines in the HTML
   // =====================================================
-  var savedItems = [];
+  var products = {};    // details loaded from the store (false = could not be loaded)
+  var requested = {};
+
+  var loadProduct = function (handle, variantId) {
+    if (requested[handle]) return;
+    requested[handle] = true;
+
+    fetch(ROOT + "products/" + handle + ".js", { headers: { Accept: "application/json" } })
+      .then(function (r) {
+        if (!r.ok) throw new Error("status " + r.status);
+        return r.json();
+      })
+      .then(function (p) {
+        var v = p.variants.filter(function (x) { return String(x.id) === variantId; })[0] || p.variants[0];
+        var image = (v.featured_image && v.featured_image.src) || p.featured_image || "";
+        if (image) image += (image.indexOf("?") === -1 ? "?" : "&") + "width=400";
+        products[handle] = {
+          id: String(v.id),
+          pid: String(p.id),
+          title: p.title,
+          brand: p.vendor,
+          image: image,
+          price: v.price / 100,                       // paise -> ₹
+          mrp: (v.compare_at_price || 0) / 100,
+          available: v.available
+        };
+      })
+      .catch(function (err) {
+        products[handle] = false;
+        console.warn("[Recommendations] Could not load " + handle + ":", err);
+      })
+      .then(function () {
+        // Paint again now that this product has arrived
+        each(document.querySelectorAll(".rc-wrap"), function (root) { root.removeAttribute("data-rc-key"); });
+        paintAll();
+      });
+  };
+
+  // Returns the products in HTML order. No sorting anywhere.
   var readItems = function (root) {
-    var items = Array.prototype.map.call(root.querySelectorAll(".rc-item"), function (node) {
-      var f = function (name) {
-        var n = node.querySelector('[data-f="' + name + '"]');
-        return n ? n.textContent.trim() : "";
-      };
-      return {
-        band: node.getAttribute("data-band"),
-        id: f("id"), pid: f("pid"), title: f("title"), image: f("image"),
-        brand: f("brand"), price: toPrice(f("price")), mrp: toPrice(f("mrp"))
-      };
-    }).filter(function (p) { return p.id; });
-    if (items.length) savedItems = items;
-    return savedItems;
+    var waiting = false, list = [];
+    each(root.querySelectorAll(".rc-item[data-handle]"), function (node) {
+      var handle = node.getAttribute("data-handle");
+      if (products[handle] === undefined) {
+        waiting = true;
+        loadProduct(handle, node.getAttribute("data-variant"));
+      } else if (products[handle]) {
+        list.push(products[handle]);
+      }
+    });
+    return waiting ? null : list;   // null = still loading
   };
 
-  var strategyFor = function (total) {
-    return STRATEGIES.filter(function (s) { return total < s.below; })[0];
-  };
-
-  // Is this product already in the cart? Checks variant ID, product ID and name
+  // Is this product already in the cart?
   var isInCart = function (p) {
     return state.items.some(function (i) {
-      var variantId = String(i.variant_id), productId = String(i.product_id);
-      return p.id === variantId || p.id === productId || p.pid === productId ||
-        (p.title && cleanTitle(p.title) === cleanTitle(i.product_title));
+      return p.id === String(i.variant_id) || p.pid === String(i.product_id);
     });
-  };
-
-  var byPriceHighToLow = function (a, b) { return b.price - a.price; };
-
-  var pickProducts = function (all, total) {
-    // Everything WebEngage sent, without repeats or products in the cart
-    var seen = {};
-    var pool = all.filter(function (p) {
-      if (seen[p.id] || isInCart(p)) return false;
-      seen[p.id] = true;
-      return true;
-    });
-
-    var list = [];
-    strategyFor(total).show.forEach(function (rule) {
-      pool.filter(function (p) {
-        if (list.indexOf(p) !== -1) return false;
-        return p.price > 0 ? p.price >= rule.min && p.price <= rule.max : p.band === rule.band;
-      }).slice(0, rule.count).forEach(function (p) { list.push(p); });
-    });
-
-    // Too few in the price range? Fill up with the other products
-    pool.forEach(function (p) {
-      if (list.length < FILL_TO && list.indexOf(p) === -1) list.push(p);
-    });
-
-    return list;
   };
 
   var buildCard = function (p) {
@@ -186,24 +159,28 @@
     card.appendChild(el("div", "rc-name", p.title));
 
     var price = el("div", "rc-price");
-    if (p.price > 0) price.appendChild(el("b", "", "₹" + num(p.price)));
-    if (p.price > 0 && p.mrp > p.price) price.appendChild(el("s", "", "₹" + num(p.mrp)));
+    price.appendChild(el("b", "", "₹" + num(p.price)));
+    if (p.mrp > p.price) price.appendChild(el("s", "", "₹" + num(p.mrp)));
     card.appendChild(price);
 
-    var btn = el("button", "rc-add", "Add to cart");
+    var btn = el("button", "rc-add", p.available ? "Add to cart" : "Sold out");
     btn.type = "button";
+    btn.disabled = !p.available;
     btn.setAttribute("data-id", p.id);
     btn.setAttribute("data-pid", p.pid);
-    btn.setAttribute("aria-label", "Add " + p.title + " to cart");
+    btn.setAttribute("aria-label", (p.available ? "Add to cart: " : "Sold out: ") + p.title);
     card.appendChild(btn);
     return card;
   };
 
-  var paintRecs = function (root, total) {
+  var paintRecs = function (root) {
     var recs = root.querySelector(".rc-recs"), track = root.querySelector(".rc-track");
     if (!recs || !track) return;
 
-    var list = pickProducts(readItems(root), total);
+    var items = readItems(root);
+    if (items === null) return;   // products are still loading
+
+    var list = items.filter(function (p) { return !isInCart(p); });
     if (!list.length) {
       track.innerHTML = "";
       track.removeAttribute("data-shown");
@@ -652,24 +629,28 @@
   // =====================================================
   // FOR TESTING IN THE BROWSER CONSOLE
   // =====================================================
-  window.__weRewardBar = { version: 9, paintAll: paintAll, refreshTotal: refreshTotal };
+  window.__weRewardBar = { version: 11, paintAll: paintAll, refreshTotal: refreshTotal };
   window.weCartRefresh = onCartChange;
   window.weRewardDebug = function () {
-    var received = { premium: 0, affordable: 0, high: 0 };
-    savedItems.forEach(function (p) { received[p.band]++; });
-    console.table(savedItems.map(function (p) {
-      return { range: p.band, price: p.price, title: p.title, id: p.id, inCart: isInCart(p) };
+    var root = document.querySelector(".rc-wrap");
+    console.table(Array.prototype.map.call(root ? root.querySelectorAll(".rc-item") : [], function (node) {
+      var handle = node.getAttribute("data-handle"), p = products[handle];
+      return {
+        product: p ? p.title : handle,
+        loaded: !!p,
+        price: p ? p.price : null,
+        available: p ? p.available : null,
+        inCart: p ? isInCart(p) : null
+      };
     }));
     var text = function (sel) {
       var n = document.querySelector(".rc-wrap " + sel);
       return n ? n.textContent.trim() : null;
     };
     return {
-      version: 9,
+      version: 11,
       widgetOnPage: document.querySelectorAll(".rc-wrap").length,
       cartTotal: state.total,
-      strategy: state.total === null ? null : strategyFor(state.total).name,
-      productsReceived: received,
       productsShown: document.querySelectorAll(".rc-wrap .rc-card").length,
       progressBar: {
         visible: SHOW_PROGRESS_BAR,
